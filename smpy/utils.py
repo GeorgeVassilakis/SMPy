@@ -32,7 +32,7 @@ def load_shear_data(catalog, coord1_col, coord2_col, g1_col, g2_col, weight_col=
     g2_col : `str`
         Name of g2 shear component column.
     weight_col : `str`, optional
-        Name of weight column. If None, unit weights are assigned.
+        Name of the nonnegative weight column. If `None`, use unit weights.
     hdu : `int`, optional
         HDU number to read when ``catalog`` is a FITS file path.
     coord_unit : `str`, optional
@@ -54,7 +54,8 @@ def load_shear_data(catalog, coord1_col, coord2_col, g1_col, g2_col, weight_col=
         If required columns are not found in the catalog.
     ValueError
         If a coordinate column declares a unit that cannot be converted to
-        ``coord_unit``, or a used column has NaN, infinite or masked values.
+        ``coord_unit``, a used column has NaN, infinite or masked values,
+        or a weight is negative.
     """
     if isinstance(catalog, Table):
         shear_catalog = catalog
@@ -86,6 +87,10 @@ def load_shear_data(catalog, coord1_col, coord2_col, g1_col, g2_col, weight_col=
         bad = np.count_nonzero(~np.isfinite(shear_df[key]))
         if bad:
             raise ValueError(f"Column '{name}' has {bad} NaN, infinite or masked values")
+
+    negative = np.count_nonzero(shear_df["weight"] < 0)
+    if negative:
+        raise ValueError(f"Column '{weight_col}' has {negative} negative weight{'s' if negative > 1 else ''}")
 
     if coord_unit is not None:
         for key in ('coord1', 'coord2'):

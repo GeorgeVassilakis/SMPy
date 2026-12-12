@@ -40,9 +40,11 @@ The mapper operates on a specified flat grid or TAN patch.
 Choosing gradients
 ------------------
 
-* Shear components and catalog weights are continuous inputs to the map.
+* Shear components and positive catalog weights are continuous inputs.
   A weight of zero can change the KS+ observation mask. Its derivative
-  holds the mask fixed.
+  holds the mask fixed. The fixed-size ``map_catalog`` interface excludes
+  rows with negative or non-finite weights, including under JIT. The
+  table and FITS interfaces reject such catalogs with a ``ValueError``.
 * Use bilinear gridding for subpixel position gradients. It distributes
   each galaxy's weight among pixel centers, so it defines a different
   binned estimator from the containing-pixel rule used by `smpy.map_mass`.

@@ -116,7 +116,7 @@ class ArrayMapper:
             One-dimensional, finite shear components in the map frame or,
             with ``tangent_point``, local west/north frames.
         weights : array-like, optional
-            Finite per-galaxy weights. Defaults to unit weights.
+            Nonnegative per-galaxy weights. Defaults to unit weights.
         shape : `tuple` of `int`
             Static shape (ny, nx) of the map.
         origin : `tuple` of scalar, optional
@@ -148,10 +148,11 @@ class ArrayMapper:
 
         Notes
         -----
-        A galaxy outside the grid, at a non-finite position, or 90 degrees
-        or more from the tangent point adds nothing to the shear, weights
-        or counts. A galaxy exactly on an upper grid edge goes in the last
-        pixel, as in `smpy.map_mass`.
+        A galaxy outside the grid, at a non-finite position, 90 degrees or
+        more from the tangent point, or with a negative or non-finite
+        weight adds nothing to the shear, weights or counts. Zero-weight
+        galaxies still count. A galaxy exactly on an upper grid edge goes
+        in the last pixel, as in `smpy.map_mass`.
 
         Bilinear gridding makes position derivatives available within each
         interval between pixel centers. With hard bins, the bin indices
@@ -174,7 +175,8 @@ class ArrayMapper:
             raise ValueError("Catalog coordinates, shears and weights must have matching 1D shapes")
         dtype = jnp.result_type(g1, g2, weights, float)
         g1, g2, weights = (column.astype(dtype) for column in (g1, g2, weights))
-        valid = jnp.isfinite(x) & jnp.isfinite(y)
+        valid = jnp.isfinite(x) & jnp.isfinite(y) & jnp.isfinite(weights) & (weights >= 0)
+        weights = jnp.where(valid, weights, 0)
         # A finite stand-in keeps the gradients of the other galaxies finite
         stand_in = origin if tangent_point is None else tangent_point
         x, y = jnp.where(valid, x, stand_in[0]), jnp.where(valid, y, stand_in[1])

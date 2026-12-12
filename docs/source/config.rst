@@ -88,7 +88,9 @@ General Settings
    * - weight_col
      - string/null
      - null
-     - Column name for weights (null for unit weights)
+     - Column of nonnegative weights (null for unit weights). Negative
+       weights raise an error. Zero-weight galaxies still set the field
+       extent and contribute to counts but add no shear.
    * - method
      - string
      - "kaiser_squires"

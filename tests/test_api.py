@@ -132,6 +132,12 @@ def masked_shear(table):
     """Mask one shear."""
     table["g2_Rinv"] = MaskedColumn(table["g2_Rinv"], mask=np.arange(len(table)) == 0)
 
+def negative_weight(table):
+    """Make two galaxies in one pixel cancel each other's weight."""
+    for column in ("ra", "dec"):
+        table[column][1] = table[column][0]
+    table["weight"][1] = -table["weight"][0]
+
 def galaxy_at_antipode(table):
     """Move the last galaxy to the point of the sky opposite the first."""
     table["ra"][-1], table["dec"][-1] = (table["ra"][0] + 180) % 360, -table["dec"][0]
@@ -143,9 +149,10 @@ def pixel_unit_on_ra(table):
 @pytest.mark.parametrize("spoil, error", [
     (nan_shear, "Column 'g1_Rinv' has 1 NaN, infinite or masked values"),
     (masked_shear, "Column 'g2_Rinv' has 1 NaN, infinite or masked values"),
+    (negative_weight, "Column 'weight' has 1 negative weight"),
     (galaxy_at_antipode, "90 degrees or more from the field center"),
     (pixel_unit_on_ra, "Column 'ra' has unit 'pix', which is not convertible to deg"),
-], ids=["NaN shear", "masked shear", "galaxy at the antipode", "RA in pixels"])
+], ids=["NaN shear", "masked shear", "negative weight", "galaxy at the antipode", "RA in pixels"])
 def test_unusable_catalogs_raise(table, spoil, error):
     """Catalogs that cannot be mapped raise errors saying why."""
     spoil(table)

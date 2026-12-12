@@ -259,9 +259,10 @@ def test_map_catalog_drops_unplaceable_galaxies(gridding):
                                   tangent_point=(0.0, 0.0), gridding=gridding)
 
     columns = jnp.array([[0.2, -0.4], [-0.3, 0.5], [0.03, -0.07], [0.08, 0.06], [2.0, 3.0]])
-    # Outside x, outside y, non-finite positions and the antipode.
-    extra = jnp.array([[6.0, 0.0, jnp.nan, 0.0, 180.0], [0.0, -6.0, 0.0, jnp.inf, 0.0],
-                       [0.9] * 5, [0.7] * 5, [6.0] * 5])
+    # Outside the grid, non-finite positions, the antipode and a negative
+    # weight that would cancel the first galaxy's weight.
+    extra = jnp.array([[6.0, 0.0, jnp.nan, 0.0, 180.0, 0.2], [0.0, -6.0, 0.0, jnp.inf, 0.0, -0.3],
+                       [0.9] * 6, [0.7] * 6, [6.0] * 5 + [-2.0]])
     expected = map_sky(*columns)
     result = map_sky(*jnp.concatenate((columns, extra), axis=1))
     for name in ("counts", "weights", "g1", "g2"):

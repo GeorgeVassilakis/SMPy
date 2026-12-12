@@ -99,6 +99,11 @@ class CoordinateSystem(ABC):
         -------
         grid : `ShearGrid`
             Binned shear, weights and counts.
+
+        Raises
+        ------
+        ValueError
+            Raised if a required column is missing or a weight is negative.
         """
         data_df = self.prepare_data(data_df)
         size = boundaries['pixel_size']
@@ -164,6 +169,8 @@ class CoordinateSystem(ABC):
         g1 = data_df['g1'].values
         g2 = data_df['g2'].values
         weight = data_df['weight'].values
+        if np.any(weight < 0):
+            raise ValueError("Galaxy weights must be nonnegative")
 
         # Initialize grids
         g1_grid = np.zeros((npix1, npix2))

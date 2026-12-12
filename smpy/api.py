@@ -30,7 +30,8 @@ def map_mass(catalog, method=None, *, coord_system=None, pixel_scale=None, downs
     g1_col, g2_col : `str`, optional
         Shear columns ['g1' and 'g2'].
     weight_col : `str`, optional
-        Weight column [none, for unit weights].
+        Column of nonnegative weights [none, for unit weights]. A zero
+        weight excludes the shear but preserves the galaxy position.
     input_hdu : `int`, optional
         FITS extension holding the catalog [1].
     create_snr : `bool`, optional
