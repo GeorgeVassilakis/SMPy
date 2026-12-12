@@ -159,11 +159,11 @@ def _reconstruct(g1, g2, weights, direct, *, padding, nscales, inpainting_iterat
     pad_y, pad_x = padding
     pad_width = ((pad_y, pad_y), (pad_x, pad_x))
     finite_data = jnp.isfinite(g1) & jnp.isfinite(g2)
-    mask = jnp.pad(finite_data & jnp.isfinite(weights) & (weights > 0), pad_width)
-    # Retain finite gap values in the seed. The mask controls replacement.
+    observed = finite_data & jnp.isfinite(weights) & (weights > 0)
+    mask = jnp.pad(observed, pad_width)
     dtype = jnp.result_type(g1, g2, 1.0)
-    g1 = jnp.pad(jnp.where(finite_data, g1, 0).astype(dtype), pad_width)
-    g2 = jnp.pad(jnp.where(finite_data, g2, 0).astype(dtype), pad_width)
+    g1 = jnp.pad(jnp.where(observed, g1, 0).astype(dtype), pad_width)
+    g2 = jnp.pad(jnp.where(observed, g2, 0).astype(dtype), pad_width)
 
     def solve():
         iteration = jnp.arange(inpainting_iterations, dtype=g1.dtype)

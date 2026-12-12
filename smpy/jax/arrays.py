@@ -77,8 +77,9 @@ class ArrayMapper:
         g1, g2 : array-like
             Real shear component arrays with shape (ny, nx).
         weights : array-like, optional
-            Pixel weights with the same shape, used by KS+ to distinguish
-            observed shear from gaps. Defaults to an observed full grid.
+            Pixel weights with the same shape. KS+ ignores shear in pixels
+            with zero weight and inpaints these gaps. Defaults to unit
+            weights.
         **parameters
             Traced scalar overrides. KS and KS+ accept ``smoothing`` between
             zero and the configured sigma in pixels. Aperture mass accepts
