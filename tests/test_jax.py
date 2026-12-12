@@ -103,6 +103,18 @@ def test_sparse_ks_plus_derivatives(gap_width):
     assert np.all(np.abs(expected) > 1e-6)
     np.testing.assert_allclose(gradient, expected, rtol=1e-5, atol=1e-8)
 
+def test_ks_plus_ignores_shear_in_zero_weight_pixels():
+    """Changing the shear inside a masked hole leaves both maps unchanged."""
+    mapper = ArrayMapper("ks_plus", inpainting_iterations=5)
+    g1, g2 = np.random.default_rng(42).normal(scale=0.05, size=(2, 9, 11))
+    weights = np.ones_like(g1)
+    weights[3:6, 4:7] = 0
+
+    masked = mapper.map_grid(g1, g2, weights)
+    zeroed = mapper.map_grid(g1 * weights, g2 * weights, weights)
+    for mode in "EB":
+        np.testing.assert_array_equal(masked[mode], zeroed[mode])
+
 def test_aperture_scale_and_cutoff_derivatives():
     """An axial point shear follows the Schneider profile and its slope."""
     mapper = ArrayMapper(

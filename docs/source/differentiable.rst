@@ -66,13 +66,22 @@ Choosing gradients
   nearby parameter values. Pixels with zero variance have undefined SNR,
   represented by NaNs. `smpy.map_mass` uses integer seeds on both backends.
 
-`smpy.jax.ArrayMapper` computes in float32 by default. Enable
-``jax_enable_x64`` before creating arrays to use float64. Use float64 for
-KS+ with wavelet constraints on fields that are smooth inside the gaps: a
-wavelet band whose spread there is below four rounding units of the largest
-map value, about ``5e-7`` of it in float32, is rounding error and is left
-unscaled. The JAX backend for `smpy.map_mass` and `smpy.run` always computes
-in float64 and returns NumPy maps for plotting and FITS output.
+Precision
+---------
+
+Use float64 for KS+, even with wavelet constraints turned off. Rounding
+can change which DCT coefficients survive each threshold. Over many
+iterations this can move the highest peak.
+
+With wavelet constraints enabled, KS+ leaves a band unscaled if its
+standard deviation inside the gaps is at most four times machine epsilon
+times the largest absolute map value, about ``5e-7`` of it in float32.
+
+`smpy.jax.ArrayMapper` uses float32 by default. Enable ``jax_enable_x64``
+as in the example above and pass float64 arrays. Existing float32 arrays
+keep their precision unless you convert them with
+``jnp.asarray(array, dtype=jnp.float64)``. The JAX backend for
+`smpy.map_mass` and `smpy.run` already computes in float64.
 
 API
 ---

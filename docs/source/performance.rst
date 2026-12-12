@@ -77,9 +77,10 @@ noise estimated from N shuffles has a relative uncertainty of about
 Memory
 ------
 
-The SNR step holds one shuffled catalog at a time and the noise maps of
-all shuffles, two maps per shuffle: 1.6 GB for 100 shuffles of a 1024 x 1024
-map. KS+ also holds the starlet bands of its padded field.
+The NumPy backend holds one shuffled catalog at a time and two noise maps
+per shuffle. These maps take 1.6 GB for 100 shuffles of a 1024 x 1024 map.
+The JAX backend accumulates the variance as it goes. KS+ also holds the
+starlet bands of its padded field.
 
 JAX backend
 -----------
@@ -96,9 +97,19 @@ JAX 0.12.1. All timings use float64, start with an in-memory table and end
 with NumPy E and B maps. KS+ uses its default 100 inpainting iterations and
 three reduced-shear iterations.
 
-Each cell gives the median of three calls after the first, with the time of
-the first call in parentheses. Times are in seconds. The first JAX call
-includes compilation.
+On one B200, repeated KS+ maps were 5.2 times faster than NumPy on the
+cluster, 26.4 times faster on the 5 x 5 degree field and 44.5 times faster
+on the 10 x 10 degree field. On the largest field, Kaiser-Squires and
+aperture mass were 3.6 and 3.8 times faster, respectively. For a single
+map of the cluster, NumPy was faster for all three methods.
+
+.. image:: _static/performance/jax-speedup.png
+   :alt: Median time per map and GPU speedup over NumPy for each method.
+         KS+ shows the largest gain, reaching 44.5 times on the largest field.
+
+Each cell gives the median time in seconds of three calls after the first.
+The first call is in parentheses and includes JAX compilation where
+applicable. Device initialization is excluded.
 
 .. list-table::
    :header-rows: 1
@@ -112,81 +123,73 @@ includes compilation.
    * - Cluster, 8,767 galaxies
      - 57 x 38
      - Kaiser-Squires
-     - 0.00606 (0.00804)
-     - 0.00555 (0.248)
-     - 0.00642 (0.885)
+     - 0.00600 (0.00769)
+     - 0.00558 (0.247)
+     - 0.00648 (0.891)
    * -
      -
      - Aperture mass
-     - 0.00914 (0.0474)
-     - 0.00561 (0.206)
-     - 0.00622 (0.731)
+     - 0.00918 (0.00934)
+     - 0.00564 (0.198)
+     - 0.00630 (0.726)
    * -
      -
      - KS+
-     - 0.712 (0.710)
-     - 0.406 (1.06)
-     - 0.137 (1.70)
+     - 0.700 (0.700)
+     - 0.414 (1.10)
+     - 0.134 (1.68)
    * - 5 x 5 degree field, 1,458,000 galaxies
      - 150 x 150
      - Kaiser-Squires
-     - 0.120 (0.120)
-     - 0.0549 (0.279)
-     - 0.0354 (1.82)
+     - 0.122 (0.125)
+     - 0.0587 (0.281)
+     - 0.0380 (1.80)
    * -
      -
      - Aperture mass
-     - 0.132 (0.132)
-     - 0.0519 (0.342)
-     - 0.0355 (1.80)
+     - 0.134 (0.136)
+     - 0.0523 (0.270)
+     - 0.0373 (1.86)
    * -
      -
      - KS+
-     - 4.19 (4.22)
-     - 3.64 (4.38)
-     - 0.167 (2.90)
+     - 4.19 (4.19)
+     - 3.58 (5.02)
+     - 0.159 (2.76)
    * - 10 x 10 degree field, 10,800,000 galaxies
      - 300 x 300
      - Kaiser-Squires
-     - 0.916 (0.916)
-     - 0.487 (0.665)
-     - 0.238 (1.58)
+     - 0.924 (0.923)
+     - 0.503 (0.660)
+     - 0.257 (1.66)
    * -
      -
      - Aperture mass
-     - 0.957 (0.957)
-     - 0.496 (0.634)
-     - 0.239 (1.95)
+     - 0.962 (0.962)
+     - 0.502 (0.721)
+     - 0.256 (1.87)
    * -
      -
      - KS+
-     - 19.7 (20.0)
-     - 29.2 (30.1)
-     - 0.448 (2.62)
+     - 19.7 (19.6)
+     - 29.4 (30.0)
+     - 0.443 (2.59)
 
-On the B200, a repeated KS+ map is 5 times faster than NumPy on the cluster,
-25 times on the 5 x 5 degree field and 44 times on the 10 x 10 degree field.
-Kaiser-Squires and aperture mass gain close to a factor of four on the
-largest catalog and little or nothing on the cluster. The first call on the
-B200 takes 0.7 to 3 s, most of it compilation, so a single small map is
-faster with NumPy.
+With 16 CPU cores available, JAX took about half as long as NumPy for
+Kaiser-Squires and aperture mass on both simulated fields. For KS+ on the
+largest field it took 1.5 times as long. On a single core, JAX took
+0.081 s for Kaiser-Squires, 0.072 s for aperture mass and 15.1 s for KS+
+on the 5 x 5 degree field. NumPy took 4.29 s for KS+ on the same core.
 
-The NumPy backend runs on one core: its times on one core and on 16 agree
-within 3%. JAX on CPU uses every core it is given. On 16 cores it is about
-twice as fast as NumPy for Kaiser-Squires and aperture mass on the two
-fields. For KS+ it is 1.8 times faster on the cluster, 1.15 times faster on
-the 5 x 5 degree field and 1.5 times slower on the 10 x 10 degree field.
-Restricted to one core on the 5 x 5 degree field, JAX took 0.072 s for
-Kaiser-Squires, 0.069 s for aperture mass and 15.1 s for KS+, where NumPy
-took 4.3 s. Without a GPU, use the default NumPy backend for KS+.
+A KS+ SNR map of the cluster with 20 orientation shuffles took 14.6 s with
+NumPy, 8.72 s with JAX on CPU and 2.89 s on the B200. Each timing covers
+one call after the cluster maps above, including the first compilation
+of the JAX shuffle operations.
 
-A KS+ SNR map of the cluster with 20 orientation shuffles took 14.9 s with
-NumPy, 8.60 s with JAX on CPU and 2.99 s with JAX on the B200. Each is one
-call made after the maps above, which for JAX includes compiling the shuffle
-loop. With the shear grid of the 10 x 10 degree field already on the B200,
-a repeated KS+ call to `smpy.jax.ArrayMapper.map_grid` took 0.194 s. A
-repeated call for the mean of the squared E and B maps and its gradient with
-respect to both shear grids took 0.822 s.
+With the shear grid of the 10 x 10 degree field already on the B200,
+a repeated KS+ call to `smpy.jax.ArrayMapper.map_grid` took 0.209 s.
+Computing the mean of the squared E and B maps and its gradient with
+respect to both shear grids took 0.824 s per repeated call.
 
 The cluster is the bundled example FITS catalog. The two fields are seeded
 mocks with shape noise, varying weights, masked holes and known shear modes.
@@ -204,7 +207,7 @@ Run each command from the checkout root with the dependencies in
 .. code-block:: bash
 
    export PYTHONPATH=. OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-   CUDA_VISIBLE_DEVICES="" taskset -c 0-15 python validation/jax_performance.py \
+   CUDA_VISIBLE_DEVICES="" taskset -c 48-63 python validation/jax_performance.py \
        --backend numpy --repeats 3 --output numpy.json
    CUDA_VISIBLE_DEVICES="" taskset -c 0-15 python validation/jax_performance.py \
        --backend jax-cpu --repeats 3 --output jax-cpu.json
