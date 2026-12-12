@@ -31,5 +31,6 @@ overlay behavior independently with:
 - ``plotting.xray_contours.show_on_convergence``
 - ``plotting.xray_contours.show_on_snr``
 
-Supported contour coordinate declarations are ``fk5``/``wcs`` and
-``image``/``physical``.
+For sky coordinates, use ``fk5`` or ``icrs`` on an RA/Dec map. For either
+map type, SMPy reads ``image`` and ``physical`` as one-based map pixel
+coordinates.
