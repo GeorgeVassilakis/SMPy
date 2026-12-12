@@ -116,6 +116,20 @@ def test_shear_relations_agree_on_even_grids():
     np.testing.assert_allclose(map_e, alternating, rtol=0, atol=1e-12)
     np.testing.assert_allclose(map_b, 0, rtol=0, atol=1e-12)
 
+def test_kaiser_squires_drops_mixed_nyquist_modes():
+    """Discard modes at the Nyquist frequency that vary on the other axis.
+
+    On a side of length 98 the Nyquist frequency can round away from
+    exactly half a cycle per pixel.
+    """
+    y, x = np.indices((98, 98))
+    shear = 0.02 * (-1.0)**x * np.cos(2 * np.pi * y / 98)
+    table = Table(dict(x=x.ravel(), y=y.ravel(), g1=shear.ravel(), g2=shear.T.ravel()))
+    result = smpy.map_mass(table, "kaiser_squires", coord_system="pixel", downsample_factor=1,
+                           coord1_col="x", coord2_col="y", smoothing=0)
+    for mode in "EB":
+        np.testing.assert_allclose(result.maps[mode], 0, atol=1e-14)
+
 def test_inverse_starlet_transform_restores_image():
     """The inverse starlet transform returns the image that was transformed."""
     image = np.random.default_rng(0).normal(size=(48, 64))

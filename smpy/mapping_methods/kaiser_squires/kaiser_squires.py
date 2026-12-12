@@ -25,7 +25,10 @@ def _shear_kernel(shape):
     k_squared = k1**2 + k2**2
     k_squared[0, 0] = 1.0
     kernel = (k1**2 - k2**2 + 2j * k1 * k2) / k_squared
-    kernel[((k1 == -0.5) & (k2 != 0)) | ((k2 == -0.5) & (k1 != 0))] = 0
+    if npix_ra % 2 == 0:
+        kernel[1:, npix_ra // 2] = 0
+    if npix_dec % 2 == 0:
+        kernel[npix_dec // 2, 1:] = 0
     return kernel
 
 def shear_from_convergence(kappa_e, kappa_b):
