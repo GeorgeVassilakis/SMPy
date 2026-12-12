@@ -6,8 +6,6 @@ NFW cluster of the truth catalog, or a lens whose shear is built on the
 sphere by astropy.
 """
 
-from pathlib import Path
-
 import astropy.units as u
 import numpy as np
 import pytest
@@ -22,29 +20,18 @@ from smpy.filters.starlet import inverse_starlet_transform_2d, starlet_transform
 from smpy.mapping_methods import METHODS
 from smpy.mapping_methods.kaiser_squires import convergence_from_shear, shear_from_convergence
 from smpy.utils import g1g2_to_gt_gc
+from validation.accuracy import TRUTH_SETTINGS, binned_kappa, truth_catalog
 
-TRUTH = Path(__file__).resolve().parents[1] / "examples" / "data" / "forecast_lum_truth.fits"
-CLUSTER_REDSHIFT = 0.45
-SHEAR = dict(g1_col="nfw_g1", g2_col="nfw_g2")
 COORDINATES = {
-    "radec": dict(pixel_scale=0.4),
-    "pixel": dict(coord_system="pixel", downsample_factor=170, coord1_col="x_image", coord2_col="y_image"),
+    "radec": TRUTH_SETTINGS,
+    "pixel": dict(coord_system="pixel", downsample_factor=170, coord1_col="x_image", coord2_col="y_image",
+                  g1_col="nfw_g1", g2_col="nfw_g2"),
 }
 
 @pytest.fixture
 def truth():
-    """The galaxies of the truth catalog behind the cluster, as a shear
-    catalog would hold them, with their convergence and a column of zeros.
-
-    The catalog holds reduced shear g and magnification mu, so the
-    convergence follows from mu = 1 / ((1 - kappa)^2 (1 - |g|^2)).
-    """
-    table = Table.read(TRUTH, hdu=1)
-    table = table[table["redshift"] > CLUSTER_REDSHIFT]
-    g_squared = table["nfw_g1"] ** 2 + table["nfw_g2"] ** 2
-    table["kappa"] = 1 - 1 / np.sqrt(table["nfw_mu"] * (1 - g_squared))
-    table["zero"] = 0.0
-    return table
+    """Return the usable background galaxies of the simulated NFW halo."""
+    return truth_catalog()
 
 def wide_field_lens():
     """A 12-degree field at Dec -60 with pure tangential shear around a lens
@@ -67,14 +54,6 @@ def counts_from_wcs(result, x, y):
     ny, nx = result.grid.counts.shape
     counts, _, _ = np.histogram2d(y, x, bins=(ny, nx), range=((-0.5, ny - 0.5), (-0.5, nx - 0.5)))
     return counts
-
-def binned_kappa(truth, coordinates):
-    """Return the true convergence averaged over each map pixel.
-
-    The convergence passes through SMPy's gridding in place of g1, so it is
-    binned onto exactly the pixels of the maps.
-    """
-    return smpy.map_mass(truth, g1_col="kappa", g2_col="zero", **coordinates).grid.g1
 
 def test_kaiser_squires_relations_are_exact():
     """SMPy's convergence-to-shear relation and Kaiser-Squires inversion
@@ -147,9 +126,9 @@ def test_truth_catalog_recovers_cluster(truth, method, coord_system):
     and B are checked.
     """
     coordinates = COORDINATES[coord_system]
-    result = smpy.map_mass(truth, method, **SHEAR, **coordinates)
+    result = smpy.map_mass(truth, method, **coordinates)
     map_e, map_b = result.maps["E"], result.maps["B"]
-    kappa = gaussian_filter(binned_kappa(truth, coordinates), 2.0)  # Smoothed like the maps
+    kappa = gaussian_filter(binned_kappa(truth, result), 2.0)  # Smoothed like the maps
 
     peak = np.unravel_index(np.argmax(map_e), map_e.shape)
     true_peak = np.unravel_index(np.argmax(kappa), kappa.shape)
@@ -176,10 +155,10 @@ def test_rotating_shear_rotates_e_and_b(truth, method, method_settings, degrees)
     this swaps E and B: (E, B) -> (-B, E).
     """
     turn = np.exp(2j * np.deg2rad(degrees))
-    shear = (truth["nfw_g1"] + 1j * truth["nfw_g2"]) * turn
+    shear = (truth["sky_g1"] + 1j * truth["sky_g2"]) * turn
     turned = truth.copy()
-    turned["nfw_g1"], turned["nfw_g2"] = shear.real, shear.imag
-    settings = dict(**SHEAR, **COORDINATES["radec"], **method_settings)
+    turned["sky_g1"], turned["sky_g2"] = shear.real, shear.imag
+    settings = dict(**TRUTH_SETTINGS, **method_settings)
     before = smpy.map_mass(truth, method, **settings)
     after = smpy.map_mass(turned, method, **settings)
 
@@ -263,11 +242,11 @@ def test_ks_plus_beats_kaiser_squires_in_holes(truth):
                        rng.uniform(truth["dec"].min(), truth["dec"].max(), 8)):
         offset = np.hypot((truth["ra"] - ra) * np.cos(np.deg2rad(dec)), truth["dec"] - dec)
         truth["weight"][offset < 0.02] = 0.0
-    kappa = binned_kappa(truth, COORDINATES["radec"])
-    settings = dict(weight_col="weight", smoothing=0, **SHEAR, **COORDINATES["radec"])
+    settings = dict(weight_col="weight", smoothing=0, **TRUTH_SETTINGS)
     errors = {}
     for method in ("kaiser_squires", "ks_plus"):
         result = smpy.map_mass(truth, method, **settings)
+        kappa = binned_kappa(truth, result)
         observed, holes = result.grid.weights > 0, result.grid.weights == 0
         difference = (result.maps["E"] - result.maps["E"][observed].mean()) - (kappa - kappa[observed].mean())
         errors[method] = np.sqrt(np.mean(difference[holes] ** 2))
@@ -295,7 +274,7 @@ def test_radec_wcs_places_every_galaxy_in_its_pixel():
 
 def test_pixel_wcs_places_every_galaxy_in_its_pixel(truth):
     """Every galaxy is counted, in the map pixel where the WCS puts it."""
-    result = smpy.map_mass(truth, **SHEAR, **COORDINATES["pixel"])
+    result = smpy.map_mass(truth, **COORDINATES["pixel"])
     counts = counts_from_wcs(result, *result.wcs.world_to_pixel_values(truth["x_image"], truth["y_image"]))
     assert counts.sum() == len(truth)
     np.testing.assert_array_equal(counts, result.grid.counts)
@@ -307,7 +286,7 @@ def test_ks_plus_snr_is_kaiser_squires_snr_where_their_maps_agree(truth):
     inpaints nothing and returns the Kaiser-Squires map, also for every
     shuffled catalog, as shuffles keep the galaxy positions.
     """
-    settings = dict(**SHEAR, **COORDINATES["radec"], smoothing=3.0, create_snr=True, snr={"num_shuffles": 3})
+    settings = dict(**TRUTH_SETTINGS, smoothing=3.0, create_snr=True, snr={"num_shuffles": 3})
     ks = smpy.map_mass(truth, "kaiser_squires", **settings)
     ks_plus = smpy.map_mass(truth, "ks_plus", extension_size=0, reduced_shear_iterations=1,
                             inpainting_iterations=5, **settings)

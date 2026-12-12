@@ -9,6 +9,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from astropy.coordinates import SkyCoord
 from astropy.table import Table
 from scipy.ndimage import gaussian_filter
 from scipy.stats import norm
@@ -21,27 +22,64 @@ CLUSTER_REDSHIFT = 0.45
 CATALOG = ROOT / "examples" / "data" / "forecast_lum_annular.fits"
 OUTPUT = ROOT / "docs" / "source" / "_static" / "validation"
 NAMES = {"kaiser_squires": "Kaiser-Squires", "ks_plus": "KS+", "aperture_mass": "Aperture mass"}
-TRUTH_SETTINGS = dict(g1_col="nfw_g1", g2_col="nfw_g2", pixel_scale=0.4)
+TRUTH_SETTINGS = dict(g1_col="sky_g1", g2_col="sky_g2", pixel_scale=0.4)
 
 def truth_catalog():
-    """Return the galaxies of the truth catalog behind the cluster, as a
-    shear catalog would hold them, with their convergence and a column of
-    zeros.
+    """Return background galaxies with unmodified lensing measurements.
 
-    The catalog holds reduced shear g and magnification mu, so the
-    convergence follows from mu = 1 / ((1 - kappa)^2 (1 - |g|^2)).
+    Returns
+    -------
+    table : `astropy.table.Table`
+        Simulation records with convergence and local west/north shear.
+        The original shear columns remain in the image frame.
+
+    Notes
+    -----
+    Two central sources have magnification capped at 25 and one has
+    unit magnification and zero shear in place of its strong-lensing
+    values. Exclude these from both the maps and the reference.
     """
     table = Table.read(TRUTH, hdu=1)
-    table = table[table["redshift"] > CLUSTER_REDSHIFT]
-    g_squared = table["nfw_g1"] ** 2 + table["nfw_g2"] ** 2
-    table["kappa"] = 1 - 1 / np.sqrt(table["nfw_mu"] * (1 - g_squared))
-    table["zero"] = 0.0
+    mu = table["nfw_mu"]
+    table = table[(table["redshift"] > CLUSTER_REDSHIFT) & (mu > 1) & (mu < 25)]
+    shear = table["nfw_g1"] + 1j * table["nfw_g2"]
+    table["kappa"] = 1 - 1 / np.sqrt(table["nfw_mu"] * (1 - np.abs(shear)**2))
+
+    # Preserve the shear relative to the radius from the simulated halo
+    # when changing from the image axes to each source's local sky axes.
+    image_angle = np.arctan2(table["y_image"] - 3190.5, table["x_image"] - 4784.5)
+    sources = SkyCoord(table["ra"], table["dec"], unit="deg")
+    lens = SkyCoord(199.5, 33.1, unit="deg")
+    sky_angle = sources.position_angle(lens).rad - np.pi / 2
+    local = shear * np.exp(2j * (sky_angle - image_angle))
+    table["sky_g1"], table["sky_g2"] = local.real, local.imag
     return table
 
-def binned_kappa(table, **settings):
-    """Return the map grid with the true convergence, averaged over each
-    pixel, in place of g1."""
-    return smpy.map_mass(table, g1_col="kappa", g2_col="zero", pixel_scale=0.4, **settings).grid
+def binned_kappa(table, result):
+    """Average scalar convergence on the map grid, including masked pixels.
+
+    Parameters
+    ----------
+    table : `astropy.table.Table`
+        Full truth catalog used to make the map.
+    result : `smpy.MassMap`
+        Map providing the pixel boundaries and coordinate system.
+
+    Returns
+    -------
+    kappa : `numpy.ndarray`
+        Mean convergence per pixel, independent of shear weights.
+    """
+    general = result.settings["general"]
+    columns = general[general["coord_system"]]
+    x, y = result.wcs.world_to_pixel_values(table[columns["coord1_col"]], table[columns["coord2_col"]])
+    ny, nx = result.grid.counts.shape
+    edges = ((-0.5, ny - 0.5), (-0.5, nx - 0.5))
+    total, _, _ = np.histogram2d(y, x, bins=(ny, nx), range=edges, weights=table["kappa"])
+    counts, _, _ = np.histogram2d(y, x, bins=(ny, nx), range=edges)
+    if np.any(counts == 0) or not np.array_equal(counts, result.grid.counts):
+        raise ValueError("The truth catalog must cover the map and match its pixel counts")
+    return total / counts
 
 def show(ax, image, title, **style):
     """Draw a map with north up and east to the left."""
@@ -58,14 +96,14 @@ def truth_recovery(table):
     Every map is shown and compared after removing its mean, which shear does
     not determine.
     """
-    kappa = gaussian_filter(binned_kappa(table).g1, 2.0)
+    results = {method: smpy.map_mass(table, method, **TRUTH_SETTINGS) for method in NAMES}
+    kappa = gaussian_filter(binned_kappa(table, results["kaiser_squires"]), 2.0)
     kappa -= kappa.mean()
     true_peak = np.unravel_index(np.argmax(kappa), kappa.shape)
     fig, axes = plt.subplots(1, 4, figsize=(16, 3.2), layout="constrained")
     style = dict(cmap="magma", vmin=kappa.min(), vmax=kappa.max())
     show(axes[0], kappa, "True convergence", **style)
-    for ax, method in zip(axes[1:], NAMES):
-        result = smpy.map_mass(table, method, **TRUTH_SETTINGS)
+    for ax, (method, result) in zip(axes[1:], results.items()):
         map_e, map_b = result.maps["E"] - result.maps["E"].mean(), result.maps["B"]
         peak = np.unravel_index(np.argmax(map_e), map_e.shape)
         line = (f"{NAMES[method]}: peak offset {np.subtract(peak, true_peak)} pixels, "
@@ -95,14 +133,15 @@ def holes(table):
                        rng.uniform(table["dec"].min(), table["dec"].max(), 8)):
         offset = np.hypot((table["ra"] - ra) * np.cos(np.deg2rad(dec)), table["dec"] - dec)
         table["weight"][offset < 0.02] = 0.0
-    kappa = binned_kappa(table).g1
-    weights = binned_kappa(table, weight_col="weight").weights
+    results = {method: smpy.map_mass(table, method, weight_col="weight", smoothing=0, **TRUTH_SETTINGS)
+               for method in ("kaiser_squires", "ks_plus")}
+    kappa = binned_kappa(table, results["kaiser_squires"])
+    weights = results["kaiser_squires"].grid.weights
     observed, gaps = weights > 0, weights == 0
     kappa -= kappa[observed].mean()
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.2), layout="constrained")
     show(axes[0], kappa, "True convergence", cmap="magma")
-    for ax, method in zip(axes[1:], ("kaiser_squires", "ks_plus")):
-        result = smpy.map_mass(table, method, weight_col="weight", smoothing=0, **TRUTH_SETTINGS)
+    for ax, (method, result) in zip(axes[1:], results.items()):
         error = result.maps["E"] - result.maps["E"][observed].mean() - kappa
         im = show(ax, error, f"{NAMES[method]} error", cmap="RdBu_r", vmin=-0.04, vmax=0.04)
         print(f"{NAMES[method]}: RMS error in the holes {np.sqrt(np.mean(error[gaps] ** 2)):.4f}")

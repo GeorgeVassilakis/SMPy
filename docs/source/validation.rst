@@ -63,18 +63,24 @@ and :math:`\Omega_\Lambda = 0.7`, at the center of a :math:`22.5' \times 15.0'`
 field. Galaxies are placed at random, with redshifts and fluxes drawn from a
 mock SuperBIT catalog built on COSMOS 2015, and GalSim gives each galaxy behind
 the cluster the reduced shear and magnification of the halo at its own
-redshift. The catalog holds these noiseless values for 34,298 galaxies, 30
-cluster galaxies and 376 stars. The stars, the cluster galaxies and the
-galaxies in front of the cluster have zero shear and unit magnification. The
-maps are made from the 29,545 galaxies behind the cluster, as a shear catalog
-would hold them.
+redshift. The catalog contains 34,298 galaxies, 30 cluster galaxies and 376
+stars. Of the 29,545 galaxies behind the cluster, two have magnification
+capped at 25 and one has zero shear and unit magnification in place of its
+strong-lensing values. Both the maps and the reference use the remaining
+29,542 galaxies. The original FITS catalog is unchanged.
 
 The catalog has no convergence column, so each galaxy's convergence
 :math:`\kappa` is recovered from its reduced shear :math:`g` and magnification
-:math:`\mu` through :math:`\mu = [(1 - \kappa)^2 (1 - |g|^2)]^{-1}`. The maps use 0.4 arcminute pixels and
-the default settings, and they are compared with this convergence averaged over
-each pixel and smoothed like the maps. Shear does not determine the mean
-convergence, so every map is shown and compared with its mean removed.
+:math:`\mu` through :math:`\mu = [(1 - \kappa)^2 (1 - |g|^2)]^{-1}`.
+The simulated shear is in the image frame. For the sky maps we rotate it
+into each galaxy's local west/north frame, preserving its orientation
+relative to the halo center. The halo is at image position (4784.5, 3190.5)
+and sky position (199.5°, 33.1°).
+
+The maps use 0.4 arcminute pixels and the default settings. Convergence is
+a scalar, so we average it directly at the pixel positions given by the
+map WCS without rotating it. We smooth the reference like the maps and
+remove each map's mean because shear does not determine mean convergence.
 
 .. image:: _static/validation/truth_recovery.png
    :alt: The true convergence of the simulated cluster next to the
@@ -88,22 +94,22 @@ convergence, so every map is shown and compared with its mean removed.
      - RMS error (peak 0.145)
      - B-mode / E-mode spread
    * - Kaiser-Squires
-     - 0.9711
-     - 0.0045
-     - 0.167
+     - 0.9719
+     - 0.0044
+     - 0.169
    * - KS+
      - 0.9996
      - 0.0009
-     - 0.021
+     - 0.022
    * - Aperture mass
      -
      -
-     - 0.108
+     - 0.106
 
-All three maps peak within one pixel of the true peak. By correcting for
-reduced shear and the field border, KS+ cuts the error of Kaiser-Squires by a
-factor of 5 and its B mode by a factor of 7.8. Aperture mass is a filtered statistic, not a
-convergence map, so it is compared only by its peak and B mode.
+All three maps peak in the same pixel as the reference. On this field the
+RMS error of KS+ is about five times smaller than that of Kaiser-Squires,
+and its B-to-E spread ratio is about 7.7 times smaller. Aperture mass is a
+filtered statistic, so we compare only its peak and B-to-E spread ratio.
 
 Filling holes
 -------------
@@ -117,8 +123,8 @@ holes.
    :alt: The true convergence with eight holes outlined, and the error of the
          Kaiser-Squires and KS+ maps.
 
-Inside the holes, the RMS error is 0.0132 for Kaiser-Squires and 0.0059 for
-KS+. KS+ also removes the Kaiser-Squires errors along the field border.
+Inside the holes, the RMS error is 0.0132 for Kaiser-Squires and 0.0052 for
+KS+. KS+ also reduces the Kaiser-Squires errors along the field border.
 
 Calibration of the SNR maps
 ---------------------------
