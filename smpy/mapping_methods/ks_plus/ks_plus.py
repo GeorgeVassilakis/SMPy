@@ -51,7 +51,8 @@ class KSPlusMapper(MassMapper):
         'double' to pad each side by half the field, or pixels per side.
     use_wavelet_constraints : `bool`
         Whether to match the wavelet power of E and B inside the gaps to that
-        outside.
+        outside. Without padding this can make the reconstruction diverge
+        when the wavelet coefficients vary little inside the gaps.
 
     Raises
     ------
@@ -316,6 +317,10 @@ class KSPlusMapper(MassMapper):
             The configured number of scales, clipped to the safe maximum for
             this image size, or the safe maximum if none is configured.
         """
+        if self.extension_size == 0 and self.use_wavelet_constraints:
+            warnings.warn("KS+ with extension_size=0 and use_wavelet_constraints=True can diverge "
+                          "when wavelet coefficients vary little in the gaps. Use padding or set "
+                          "use_wavelet_constraints=False.")
         nscales = starlet_nscales_support_aware(height, width, self.nscales)
         if self.nscales is not None and self.nscales != nscales:
             warnings.warn(f"KS+ nscales={self.nscales} was clipped to {nscales} for a {height}x{width} image")

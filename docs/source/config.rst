@@ -318,10 +318,17 @@ Under ``methods.ks_plus``:
      - "double"
      - Field extension: 'double' or pixels added on each side
    * - use_wavelet_constraints
-     - boolean
-     - true
+     - boolean/null
+     - null
      - Match the E- and B-mode wavelet power inside the gaps to that
-       outside
+       outside. By default, enabled with padding and disabled without it.
+
+With ``extension_size: 0``, KS+ still fills gaps by DCT thresholding.
+Wavelet matching divides by the spread of the wavelet coefficients inside
+the gaps. Without the padded border, a small gap can have so little spread
+that the reconstruction diverges. An explicit ``use_wavelet_constraints: true``
+keeps wavelet matching on and raises a warning in this case. Saved settings
+record the effective boolean.
 
 KS+ follows Algorithm 1 of Pires et al. (2020). Its DCT threshold falls from
 the largest coefficient towards zero over ``inpainting_iterations`` as

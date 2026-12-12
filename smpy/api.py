@@ -117,7 +117,8 @@ def map_ks_plus(catalog, **settings):
     **settings
         Arguments of `map_mass`. The method settings are ``smoothing``,
         ``inpainting_iterations``, ``reduced_shear_iterations``, ``nscales``,
-        ``extension_size`` and ``use_wavelet_constraints``.
+        ``extension_size`` and ``use_wavelet_constraints``. Wavelet constraints
+        default to off when ``extension_size=0`` and on otherwise.
 
     Returns
     -------

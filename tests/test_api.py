@@ -162,6 +162,29 @@ def test_coordinates_in_radians_give_the_same_maps(table):
     for mode in "EB":
         np.testing.assert_allclose(in_radians.maps[mode], in_degrees.maps[mode], rtol=0, atol=1e-12)
 
+def test_unpadded_ks_plus_requires_opt_in_for_wavelet_constraints():
+    """Unpadded KS+ recovers a shear wave across two adjacent gaps.
+
+    For a wave along y, gamma1 = -kappa_E and gamma2 = kappa_B = 0.
+    Matching wavelet power in just two pixels can make this map diverge.
+    """
+    y, x = np.indices((9, 11))
+    shear = 0.03 * np.cos(2 * np.pi * y / 9)
+    weights = np.ones_like(shear)
+    weights[3:5, 4] = 0
+    table = Table(dict(x=x.ravel(), y=y.ravel(), g1=shear.ravel(), g2=np.zeros(x.size), w=weights.ravel()))
+    settings = dict(coord_system="pixel", coord1_col="x", coord2_col="y", downsample_factor=1,
+                    weight_col="w", extension_size=0, smoothing=0, reduced_shear_iterations=1)
+    default = smpy.map_mass(table, "ks_plus", **settings)
+    np.testing.assert_allclose(default.maps["E"], -shear, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(default.maps["B"], 0, atol=1e-10)
+    assert default.settings["methods"]["ks_plus"]["use_wavelet_constraints"] is False
+
+    with pytest.warns(UserWarning, match="extension_size=0"):
+        enabled = smpy.map_mass(table, "ks_plus", use_wavelet_constraints=True, inpainting_iterations=5,
+                                **settings)
+    assert enabled.settings["methods"]["ks_plus"]["use_wavelet_constraints"] is True
+
 def test_ks_plus_clips_too_many_scales():
     """KS+ reduces an nscales too large for the map to the largest that fits,
     and warns."""

@@ -95,7 +95,8 @@ def test_sparse_ks_plus_derivatives(gap_width):
 
     evaluate = jax.jit(jax.value_and_grad(objective, argnums=(0, 1)))
     amplitude, sigma, step = 0.0, 0.7, 1e-5
-    _, gradient = evaluate(amplitude, sigma)
+    with pytest.warns(UserWarning, match="extension_size=0"):
+        _, gradient = evaluate(amplitude, sigma)
     expected = np.array([
         (evaluate(amplitude + step, sigma)[0] - evaluate(amplitude - step, sigma)[0]) / (2 * step),
         (evaluate(amplitude, sigma + step)[0] - evaluate(amplitude, sigma - step)[0]) / (2 * step),
@@ -319,10 +320,11 @@ def test_ks_plus_ignores_rounding_in_gaps_without_power():
     weights = np.ones((5, 6))
     weights[0, [1, 4]] = 0
     settings = dict(smoothing=0, inpainting_iterations=1, reduced_shear_iterations=1, extension_size=0)
-    constrained, free = (
-        ArrayMapper("ks_plus", use_wavelet_constraints=use, **settings).map_grid(
-            shear * weights, np.zeros((5, 6)), weights)
-        for use in (True, False))
+    mapper = ArrayMapper("ks_plus", use_wavelet_constraints=True, **settings)
+    with pytest.warns(UserWarning, match="extension_size=0"):
+        constrained = mapper.map_grid(shear * weights, np.zeros_like(shear), weights)
+    free = ArrayMapper("ks_plus", use_wavelet_constraints=False, **settings).map_grid(
+        shear * weights, np.zeros_like(shear), weights)
     for mode in "EB":
         assert np.abs(free[mode]).max() > 0.01
         np.testing.assert_allclose(constrained[mode], free[mode], rtol=0, atol=1e-12)

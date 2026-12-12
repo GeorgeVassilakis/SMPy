@@ -52,7 +52,7 @@ methods:
     reduced_shear_iterations: 3
     nscales: null  # Starlet scales; null for the largest safe number, larger values are clipped
     extension_size: 'double'  # 'double', or pixels added on each side
-    use_wavelet_constraints: true  # Match E- and B-mode wavelet power inside the gaps to that outside
+    use_wavelet_constraints: null  # By default, on with padding and off when extension_size is 0
 
 #------Plot settings------#
 plotting:

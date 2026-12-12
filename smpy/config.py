@@ -109,7 +109,8 @@ class Config:
         ValueError
             Raised for the first missing or invalid setting, which it names.
         """
-        general = self._settings["general"]
+        settings = self.to_dict()
+        general = settings["general"]
         _check_choice("general.method", general["method"], METHODS)
         _check_choice("general.backend", general["backend"], ("numpy", "jax"))
         _check_choice("general.coord_system", general["coord_system"], ("radec", "pixel"))
@@ -119,12 +120,12 @@ class Config:
                              f"(map_mass: {scale}=...)")
         if not set(general["mode"]) <= {"E", "B"}:
             raise ValueError(f"general.mode may contain only 'E' and 'B', got {general['mode']}")
-        _check_choice("snr.shuffle_type", self._settings["snr"]["shuffle_type"], ("spatial", "orientation"))
-        num_shuffles = self._settings["snr"]["num_shuffles"]
+        _check_choice("snr.shuffle_type", settings["snr"]["shuffle_type"], ("spatial", "orientation"))
+        num_shuffles = settings["snr"]["num_shuffles"]
         if not isinstance(num_shuffles, int) or num_shuffles < 2:
             raise ValueError(f"snr.num_shuffles must be an integer of at least 2; got {num_shuffles!r}")
-        _check_plotting(self._settings["plotting"], general["coord_system"])
-        METHODS[general["method"]](**self._settings["methods"][general["method"]])
+        _check_plotting(settings["plotting"], general["coord_system"])
+        METHODS[general["method"]](**settings["methods"][general["method"]])
 
     def resolved(self):
         """Return the settings with relative paths made absolute.
@@ -164,16 +165,23 @@ class Config:
     def to_dict(self):
         """Return a copy of the settings.
 
+        By default, KS+ uses wavelet constraints only with field extension.
+        The copy records the resulting boolean.
+
         Returns
         -------
         settings : `dict`
             Nested settings with ``general``, ``methods``, ``plotting`` and
             ``snr`` sections.
         """
-        return copy.deepcopy(self._settings)
+        settings = copy.deepcopy(self._settings)
+        ks_plus = settings["methods"]["ks_plus"]
+        if ks_plus["use_wavelet_constraints"] is None:
+            ks_plus["use_wavelet_constraints"] = ks_plus["extension_size"] != 0
+        return settings
 
     def __str__(self):
-        return yaml.safe_dump(self._settings, sort_keys=False)
+        return yaml.safe_dump(self.to_dict(), sort_keys=False)
 
 def _merge(base, overrides, prefix=""):
     """Update ``base`` from ``overrides``, rejecting unknown keys and
