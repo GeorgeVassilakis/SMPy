@@ -7,6 +7,7 @@ utilities used throughout the SMPy package.
 import astropy.units as u
 import numpy as np
 import pandas as pd
+from astropy.coordinates import SkyCoord
 from astropy.table import Table
 
 from smpy.coordinates.radec import unproject
@@ -202,58 +203,64 @@ def find_peaks2d(image, threshold=None, verbose=False, true_boundaries=None, sca
 
     return X, Y, heights, coords
 
-def g1g2_to_gt_gc(g1, g2, coord1, coord2, center_coord1, center_coord2, pix_coord1=100):
-    """Convert shear components to tangential/cross components.
-
-    Transform Cartesian shear components (g1, g2) to tangential and cross
-    shear components relative to a specified center position.
+def g1g2_to_gt_gc(g1, g2, coord1, coord2, center_coord1, center_coord2, pix_coord1=100, *,
+                  coord_system="pixel"):
+    """Resolve shear along the tangential and cross directions.
 
     Parameters
     ----------
-    g1 : `numpy.ndarray`
-        First shear component.
-    g2 : `numpy.ndarray`
-        Second shear component.
-    coord1 : `numpy.ndarray`
-        First coordinates (RA or X).
-    coord2 : `numpy.ndarray`
-        Second coordinates (Dec or Y).
-    center_coord1 : `float`
-        Center position in first coordinate.
-    center_coord2 : `float`
-        Center position in second coordinate.
+    g1, g2 : `numpy.ndarray`
+        Shear components per source or grid cell. For sky positions the
+        axes at each source point west and north, respectively.
+    coord1, coord2 : `numpy.ndarray`
+        Pixel x and y, or RA and Dec in degrees. Supply one pair per
+        shear or separate x and y axes for a two-dimensional grid.
+    center_coord1, center_coord2 : `float`
+        Center in the same coordinates.
     pix_coord1 : `int`, optional
-        Grid size in first dimension.
+        Width of a legacy pixel grid constructed from coordinate ranges.
+        Ignored when positions are supplied for each shear.
+    coord_system : `str`, optional
+        'pixel' (default) for Cartesian positions or 'radec' for sky
+        positions on the sphere.
 
     Returns
     -------
     gt : `numpy.ndarray`
         Tangential shear component.
     gc : `numpy.ndarray`
-        Cross shear component.
+        Cross shear component with the sign used by aperture mass.
     phi : `numpy.ndarray`
-        Polar angle relative to center.
+        Outward radial angle in radians from the first axis towards the
+        second. All three outputs are NaN where the radius has no direction.
+
+    Notes
+    -----
+    The spin-2 rotation is gt + i gc = -(g1 + i g2) exp(-2i phi).
     """
-    coord1_max = np.max(coord1)
-    coord1_min = np.min(coord1)
-    coord2_max = np.max(coord2)
-    coord2_min = np.min(coord2)
+    g1, g2 = np.broadcast_arrays(g1, g2)
+    x, y = np.asarray(coord1, dtype=float), np.asarray(coord2, dtype=float)
+    if g1.ndim == 2 and x.ndim == y.ndim == 1:
+        ny, nx = g1.shape
+        if (x.size, y.size) != (nx, ny) and coord_system == "pixel" and pix_coord1 == nx:
+            x = np.linspace(x.min(), x.max(), nx)
+            y = np.linspace(y.min(), y.max(), ny)
+        x, y = np.meshgrid(x, y)
 
-    aspect_ratio = (coord1_max - coord1_min) / (coord2_max - coord2_min)
-    pix_coord2 = int(pix_coord1 / aspect_ratio)
+    if coord_system == "radec":
+        sources = SkyCoord(x, y, unit="deg")
+        center = SkyCoord(center_coord1, center_coord2, unit="deg")
+        # Position angle points toward the lens, east of local north.
+        phi = sources.position_angle(center).rad - np.pi / 2
+        separation = sources.separation(center).rad
+        defined = (separation > 0) & (separation < np.pi)
+    elif coord_system == "pixel":
+        dx, dy = x - center_coord1, y - center_coord2
+        phi = np.arctan2(dy, dx)
+        defined = (dx != 0) | (dy != 0)
+    else:
+        raise ValueError("coord_system must be 'pixel' or 'radec'")
 
-    # Create coordinate grid
-    coord1_grid, coord2_grid = np.meshgrid(
-        np.linspace(coord1_min, coord1_max, pix_coord1),
-        np.linspace(coord2_min, coord2_max, pix_coord2)
-    )
-
-    # Calculate polar angle
-    phi = np.arctan2(coord2_grid - center_coord2,
-                     coord1_grid - center_coord1)
-
-    # Calculate tangential and cross components
-    gt = -g1 * np.cos(2 * phi) - g2 * np.sin(2 * phi)
-    gc = -g1 * np.sin(2 * phi) + g2 * np.cos(2 * phi)
-
-    return gt, gc, phi
+    phi = np.where(defined, phi, np.nan)
+    shear = -(g1 + 1j * g2) * np.exp(-2j * phi)
+    return shear.real, shear.imag, phi

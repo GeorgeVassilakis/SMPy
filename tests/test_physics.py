@@ -8,6 +8,7 @@ sphere by astropy.
 
 from pathlib import Path
 
+import astropy.units as u
 import numpy as np
 import pytest
 from astropy.coordinates import SkyCoord
@@ -20,6 +21,7 @@ from smpy.coordinates import ShearGrid
 from smpy.filters.starlet import inverse_starlet_transform_2d, starlet_transform_2d
 from smpy.mapping_methods import METHODS
 from smpy.mapping_methods.kaiser_squires import convergence_from_shear, shear_from_convergence
+from smpy.utils import g1g2_to_gt_gc
 
 TRUTH = Path(__file__).resolve().parents[1] / "examples" / "data" / "forecast_lum_truth.fits"
 CLUSTER_REDSHIFT = 0.45
@@ -184,6 +186,24 @@ def test_rotating_shear_rotates_e_and_b(truth, method, method_settings, degrees)
     expected = (before.maps["E"] + 1j * before.maps["B"]) * turn
     np.testing.assert_allclose(after.maps["E"], expected.real, rtol=0, atol=1e-12)
     np.testing.assert_allclose(after.maps["B"], expected.imag, rtol=0, atol=1e-12)
+
+def test_tangential_and_cross_shear_follow_the_local_radius():
+    """Recover both components in a pixel grid and across the RA wrap."""
+    x, y = np.meshgrid([-1.0, 1.0], [-1.0, 1.0])
+    # On a diagonal cos(2 phi) vanishes and sin(2 phi) is x*y.
+    gt, gc, _ = g1g2_to_gt_gc(0.02 * x * y, -0.05 * x * y, x, y, 0, 0, pix_coord1=2)
+    np.testing.assert_allclose(gt, 0.05, atol=1e-14)
+    np.testing.assert_allclose(gc, 0.02, atol=1e-14)
+
+    # The lens lies southeast across RA = 0. The outward radius at the
+    # source is 45 degrees from west toward north.
+    source = SkyCoord(359.875, 60.125, unit="deg")
+    lens = source.directional_offset_by(135 * u.deg, 0.25 * u.deg)
+    gt, gc, phi = g1g2_to_gt_gc([0.02], [-0.05], [source.ra.deg], [source.dec.deg],
+                                lens.ra.deg, lens.dec.deg, coord_system="radec")
+    np.testing.assert_allclose(phi, np.pi / 4, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(gt, 0.05, atol=1e-14)
+    np.testing.assert_allclose(gc, 0.02, atol=1e-14)
 
 def test_constant_shear_has_no_aperture_mass():
     """A constant shear has no aperture mass where the aperture lies inside
