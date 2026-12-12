@@ -123,16 +123,17 @@ KS+. KS+ also removes the Kaiser-Squires errors along the field border.
 Calibration of the SNR maps
 ---------------------------
 
-Turning every shear of the example catalog by a random angle removes its
-lensing signal and keeps its noise, so the SNR map of such a catalog should
-have zero mean and unit spread. The histogram pools the E-mode SNR maps of ten
-such catalogs, each with 100 shuffles.
+Turning each shear by a random angle removes coherent lensing while keeping
+its amplitude. The histogram pools the E-mode SNR maps of ten such catalogs,
+each with 100 shuffles. Each realization uses independent random streams for
+the initial rotation and the shuffles. All three methods use the same draws.
 
 .. image:: _static/validation/snr_calibration.png
-   :alt: Histograms of the SNR of catalogs without lensing signal for the
-         three methods, matching a unit normal distribution.
+   :alt: Histograms of E-mode SNR from randomized catalogs for the three
+         methods, with a unit normal curve for comparison.
 
-The pooled spread is 1.00 for Kaiser-Squires, 1.04 for KS+ and 1.00 for
-aperture mass; with 100 shuffles the expected spread is 1.01. Between
-catalogs, the spread of a single map scatters by 5% to 14%, as neighboring
-pixels are correlated, so one map alone is a poor check.
+The pooled spread is 0.98 for Kaiser-Squires, 0.96 for KS+ and 0.97 for
+aperture mass. For independent Gaussian draws with 100 shuffles the expected
+spread is about 1.01. Neighboring pixels are correlated. Across these ten
+catalogs the standard deviation of the individual map spreads ranges from
+0.05 to 0.09, so a single map is a poor calibration check.

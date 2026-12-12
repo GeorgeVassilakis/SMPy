@@ -112,25 +112,54 @@ def holes(table):
     fig.savefig(OUTPUT / "holes.png", dpi=120)
     plt.close(fig)
 
-def snr_calibration(catalogs=10):
-    """Show that the SNR of catalogs without lensing signal has unit spread.
+def null_catalog(table, seed):
+    """Prepare a randomly rotated catalog and its SNR shuffle seed.
 
-    Turning every shear of the example catalog by a random angle removes
-    its signal and keeps its noise. The spread of one map varies by about 10%
-    between such catalogs, as neighboring pixels are correlated, so the
-    SNR of several catalogs is pooled.
+    Parameters
+    ----------
+    table : `astropy.table.Table`
+        Example catalog with response-corrected shear components.
+    seed : `int`
+        Seed for this realization.
+
+    Returns
+    -------
+    rotated : `astropy.table.Table`
+        Copy with randomized shear angles.
+    shuffle_seed : `int`
+        Seed for the orientation shuffles of the rotated catalog.
     """
-    table = Table.read(CATALOG, hdu=1)
+    rotation, shuffles = np.random.SeedSequence(seed).spawn(2)
+    angles = np.random.default_rng(rotation).uniform(0, np.pi, len(table))
     signal = table["g1_Rinv"] + 1j * table["g2_Rinv"]
+    shear = signal * np.exp(2j * angles)
+    rotated = table.copy()
+    rotated["g1_Rinv"], rotated["g2_Rinv"] = shear.real, shear.imag
+    return rotated, int(shuffles.generate_state(1, dtype=np.uint64)[0])
+
+def snr_calibration(catalogs=10):
+    """Measure the SNR spread in catalogs without coherent lensing.
+
+    Parameters
+    ----------
+    catalogs : `int`, optional
+        Number of independent null catalogs to pool.
+    """
+    table = Table.read(CATALOG, hdu=1)["ra", "dec", "g1_Rinv", "g2_Rinv", "weight"]
     settings = dict(g1_col="g1_Rinv", g2_col="g2_Rinv", weight_col="weight", pixel_scale=0.4, create_snr=True)
+    maps = {method: [] for method in NAMES}
+    for seed in range(catalogs):
+        rotated, shuffle_seed = null_catalog(table, seed)
+        for method in NAMES:
+            result = smpy.map_mass(rotated, method, snr={"seed": shuffle_seed}, **settings)
+            maps[method].append(result.snr["E"])
+    _plot_snr(maps)
+
+def _plot_snr(maps):
+    """Plot pooled E-mode SNR distributions for the null catalogs."""
     fig, ax = plt.subplots(figsize=(6, 4), layout="constrained")
     bins = np.linspace(-5, 5, 41)
-    for method in NAMES:
-        snr = []
-        for seed in range(catalogs):
-            shear = signal * np.exp(2j * np.random.default_rng(seed).uniform(0, np.pi, len(table)))
-            table["g1_Rinv"], table["g2_Rinv"] = shear.real, shear.imag
-            snr.append(smpy.map_mass(table, method, snr={"seed": seed}, **settings).snr["E"])
+    for method, snr in maps.items():
         spreads = np.std(snr, axis=(1, 2))
         ax.hist(np.ravel(snr), bins, density=True, histtype="step", linewidth=1.5,
                 label=f"{NAMES[method]} (spread {np.std(snr):.2f})")
