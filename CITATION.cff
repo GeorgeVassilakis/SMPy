@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use SMPy, please cite our article in the Journal of Open Source Software."
 title: "Shear Mapping in Python (SMPy): Modular, Extensible, and Accessible Dark Matter Mapping"
 type: software
-version: 1.1.0
+version: 1.1.1
 doi: 10.5281/zenodo.23710091
 license: MIT
 abstract: >-
