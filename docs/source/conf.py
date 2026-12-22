@@ -15,7 +15,7 @@ os.environ.setdefault("MPLCONFIGDIR", str(_mplconfigdir))
 project = 'SMPy'
 copyright = '2025, Georgios N. Vassilakis'
 author = 'Georgios N. Vassilakis'
-release = '1.1.0'
+release = '1.1.1'
 
 # -- General configuration ---------------------------------------------------
 
